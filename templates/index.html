@@ -1,0 +1,353 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q-TrialSim | 量子臨床試験デジタルツイン</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+body{background:#0A1628;color:#F1F5F9;font-family:'Segoe UI','Noto Sans JP',sans-serif}
+.card{background:#1E293B;border:1px solid rgba(255,255,255,0.05);border-radius:16px;padding:20px}
+.nav-tab{padding:10px 16px;border-radius:8px;font-size:13px;cursor:pointer;transition:all .2s;color:#94A3B8}
+.nav-tab:hover{background:#1E293B;color:#F1F5F9}
+.tab-active{background:linear-gradient(135deg,#8B5CF620,#22D3EE20);color:#8B5CF6;font-weight:600}
+.btn-primary{background:linear-gradient(135deg,#8B5CF6,#6D28D9);color:#fff;padding:10px 20px;border-radius:10px;border:none;cursor:pointer;font-weight:600;font-size:14px;transition:all .2s}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px)}
+.btn-secondary{background:#334155;color:#F1F5F9;padding:8px 16px;border-radius:8px;border:1px solid #475569;cursor:pointer;font-size:13px}
+.btn-secondary:hover{background:#475569}
+.gradient-text{background:linear-gradient(135deg,#8B5CF6,#22D3EE);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.kpi{text-align:center;padding:20px;background:#1E293B;border-radius:12px;border:1px solid rgba(255,255,255,0.05)}
+.kpi .value{font-size:2rem;font-weight:700;color:#8B5CF6}
+.kpi .label{font-size:.75rem;color:#94A3B8;margin-top:4px}
+.spinner{width:20px;height:20px;border:3px solid #334155;border-top:3px solid #8B5CF6;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn .4s ease forwards}
+.hidden{display:none!important}
+select,input[type=number],input[type=range]{background:#0F172A;border:1px solid #334155;color:#F1F5F9;border-radius:8px;padding:8px 12px;font-size:14px}
+select:focus,input:focus{outline:none;border-color:#8B5CF6;box-shadow:0 0 0 2px rgba(139,92,246,.15)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:10px 12px;color:#94A3B8;font-size:12px;text-transform:uppercase;border-bottom:1px solid #334155}
+td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.03);font-size:14px}
+tr:hover td{background:rgba(139,92,246,0.03)}
+.chat-msg{padding:12px 16px;border-radius:12px;margin-bottom:8px;max-width:85%}
+.chat-user{background:#334155;margin-left:auto}
+.chat-ai{background:#0F172A;border:1px solid #334155}
+.phase-bar{display:flex;gap:2px;margin:8px 0}
+.phase-seg{height:32px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;transition:all .3s}
+</style></head><body>
+
+<nav class="sticky top-0 z-50 px-4 py-3 flex items-center gap-2 border-b border-white/5" style="background:rgba(10,22,40,.95);backdrop-filter:blur(12px)">
+<div class="flex items-center gap-2 mr-4">
+<span class="text-2xl">&#x1F9EC;</span>
+<span class="gradient-text font-bold text-lg">Q-TrialSim</span>
+<span class="text-xs text-gray-500 hidden sm:inline">Quantum Clinical Trial Digital Twin</span>
+</div>
+<div class="flex gap-1 overflow-x-auto flex-1">
+<button class="nav-tab tab-active" data-tab="dashboard" onclick="switchTab('dashboard')">&#x1F4CA; ダッシュボード</button>
+<button class="nav-tab" data-tab="patients" onclick="switchTab('patients')">&#x1F9D1; 仮想患者</button>
+<button class="nav-tab" data-tab="dose" onclick="switchTab('dose')">&#x1F489; 投与量最適化</button>
+<button class="nav-tab" data-tab="biomarker" onclick="switchTab('biomarker')">&#x1F9EC; バイオマーカー</button>
+<button class="nav-tab" data-tab="design" onclick="switchTab('design')">&#x1F4D0; 試験デザイン</button>
+<button class="nav-tab" data-tab="economics" onclick="switchTab('economics')">&#x1F4B0; コスト分析</button>
+<button class="nav-tab" data-tab="advisor" onclick="switchTab('advisor')">&#x1F916; AIアドバイザー</button>
+</div>
+</nav>
+
+<div class="max-w-7xl mx-auto px-4 py-6">
+
+<!-- DASHBOARD -->
+<div id="tab-dashboard" class="tab-content">
+<h1 class="text-2xl font-bold mb-2">&#x1F4CA; 臨床試験デジタルツイン ダッシュボード</h1>
+<p class="text-gray-400 text-sm mb-6">第一三共DXdファミリー — 臨床試験パラメータ俯瞰</p>
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6" id="dashKpi"></div>
+<div class="grid md:grid-cols-2 gap-4">
+<div class="card"><h3 class="font-bold mb-3">Phase別成功確率</h3><canvas id="dashPhaseChart" height="220"></canvas></div>
+<div class="card"><h3 class="font-bold mb-3">パイプライン ORR比較</h3><canvas id="dashOrrChart" height="220"></canvas></div>
+</div>
+</div>
+
+<!-- VIRTUAL PATIENTS -->
+<div id="tab-patients" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F9D1; 仮想患者集団生成</h1>
+<p class="text-gray-400 text-sm mb-6">量子モンテカルロで臨床試験の仮想患者をリアルに生成</p>
+<div class="grid md:grid-cols-4 gap-3 mb-4">
+<div class="card"><label class="text-xs text-gray-400">患者数</label><input type="number" id="vpN" value="1000" min="100" max="10000" class="w-full mt-1"></div>
+<div class="card"><label class="text-xs text-gray-400">がん種</label><select id="vpIndication" class="w-full mt-1"></select></div>
+<div class="card"><label class="text-xs text-gray-400">BM陽性率</label><input type="range" id="vpBmRate" min="0.1" max="0.9" step="0.05" value="0.50" class="w-full mt-1" oninput="this.nextElementSibling.textContent=(this.value*100).toFixed(0)+'%'"><span class="text-sm text-purple-400">50%</span></div>
+<div class="card flex items-end"><button class="btn-primary w-full" onclick="runPatients()">&#x269B; 生成</button></div>
+</div>
+<div class="grid md:grid-cols-3 gap-3 mb-4" id="vpKpi"></div>
+<div class="grid md:grid-cols-3 gap-4 mb-4">
+<div class="card"><h3 class="font-bold mb-2 text-sm">年齢分布</h3><canvas id="vpAgeChart" height="180"></canvas></div>
+<div class="card"><h3 class="font-bold mb-2 text-sm">腫瘍サイズ分布</h3><canvas id="vpTumorChart" height="180"></canvas></div>
+<div class="card"><h3 class="font-bold mb-2 text-sm">バイオマーカー分布</h3><canvas id="vpBmChart" height="180"></canvas></div>
+</div>
+<div class="card" id="vpTable"><div class="text-center text-gray-500 py-8">患者集団を生成してください</div></div>
+</div>
+
+<!-- DOSE OPTIMIZATION -->
+<div id="tab-dose" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F489; 投与量×スケジュール量子最適化</h1>
+<p class="text-gray-400 text-sm mb-6">PK/PDモデルに基づく最適投与レジメンの量子アニーリング探索</p>
+<div class="grid md:grid-cols-3 gap-3 mb-4">
+<div class="card"><label class="text-xs text-gray-400">ターゲット</label><select id="doseTarget" class="w-full mt-1"></select></div>
+<div class="card"><label class="text-xs text-gray-400">DAR</label><select id="doseDAR" class="w-full mt-1"><option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="8" selected>8</option></select></div>
+<div class="card flex items-end"><button class="btn-primary w-full" onclick="runDose()">&#x269B; 最適化実行</button></div>
+</div>
+<div class="grid md:grid-cols-2 gap-4">
+<div class="card"><h3 class="font-bold mb-3">PK曲線（血中ADC濃度）</h3><canvas id="dosePkChart" height="250"></canvas></div>
+<div class="card" id="doseResult"><div class="text-center text-gray-500 py-12">最適化を実行してください</div></div>
+</div>
+<div class="card mt-4" id="doseTable"></div>
+</div>
+
+<!-- BIOMARKER SELECTION -->
+<div id="tab-biomarker" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F9EC; バイオマーカー量子特徴量選択</h1>
+<p class="text-gray-400 text-sm mb-6">2^10=1,024通りのマーカー組み合わせから最適な患者選択基準を量子探索</p>
+<div class="grid md:grid-cols-3 gap-3 mb-4">
+<div class="card"><label class="text-xs text-gray-400">ターゲット</label><select id="bmTarget" class="w-full mt-1"></select></div>
+<div class="card"><label class="text-xs text-gray-400">最大マーカー数</label><select id="bmMax" class="w-full mt-1"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></div>
+<div class="card flex items-end"><button class="btn-primary w-full" onclick="runBiomarker()">&#x269B; 量子選択実行</button></div>
+</div>
+<div class="grid md:grid-cols-2 gap-4">
+<div class="card" id="bmOptimal"><div class="text-center text-gray-500 py-8">最適化を実行してください</div></div>
+<div class="card"><h3 class="font-bold mb-3">マーカー重要度ランキング</h3><canvas id="bmImportChart" height="250"></canvas></div>
+</div>
+<div class="card mt-4" id="bmTable"></div>
+</div>
+
+<!-- TRIAL DESIGN -->
+<div id="tab-design" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F4D0; 試験デザイン量子最適化</h1>
+<p class="text-gray-400 text-sm mb-6">群数×サンプルサイズ×エンドポイント×中間解析の最適組み合わせを探索</p>
+<div class="grid md:grid-cols-4 gap-3 mb-4">
+<div class="card"><label class="text-xs text-gray-400">期待ORR(%)</label><input type="number" id="tdExpORR" value="50" class="w-full mt-1"></div>
+<div class="card"><label class="text-xs text-gray-400">対照ORR(%)</label><input type="number" id="tdCtrlORR" value="25" class="w-full mt-1"></div>
+<div class="card"><label class="text-xs text-gray-400">期待PFS(月)</label><input type="number" id="tdExpPFS" value="12" class="w-full mt-1"></div>
+<div class="card flex items-end"><button class="btn-primary w-full" onclick="runDesign()">&#x269B; 最適化実行</button></div>
+</div>
+<div class="grid md:grid-cols-2 gap-4">
+<div class="card" id="tdResult"><div class="text-center text-gray-500 py-12">最適化を実行してください</div></div>
+<div class="card"><h3 class="font-bold mb-3">検出力カーブ</h3><canvas id="tdPowerChart" height="250"></canvas></div>
+</div>
+<div class="card mt-4" id="tdTable"></div>
+</div>
+
+<!-- ECONOMICS -->
+<div id="tab-economics" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F4B0; Phase別コスト・確率シミュレーション</h1>
+<p class="text-gray-400 text-sm mb-6">Phase I→承認のコスト・成功確率・NPVを量子シミュレーション</p>
+<div class="grid md:grid-cols-4 gap-3 mb-4">
+<div class="card"><label class="text-xs text-gray-400">DAR</label><select id="econDAR" class="w-full mt-1"><option value="4">4</option><option value="8" selected>8</option></select></div>
+<div class="card"><label class="text-xs text-gray-400">安全性スコア</label><input type="range" id="econSafety" min="30" max="95" value="70" class="w-full mt-1" oninput="this.nextElementSibling.textContent=this.value"><span class="text-sm text-purple-400">70</span></div>
+<div class="card"><label class="text-xs text-gray-400">有効性スコア</label><input type="range" id="econPotency" min="30" max="95" value="80" class="w-full mt-1" oninput="this.nextElementSibling.textContent=this.value"><span class="text-sm text-purple-400">80</span></div>
+<div class="card flex items-end"><button class="btn-primary w-full" onclick="runEconomics()">&#x269B; シミュレーション</button></div>
+</div>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4" id="econKpi"></div>
+<div class="card mb-4"><h3 class="font-bold mb-3">Phase別パイプライン</h3><div id="econPhaseBar"></div><canvas id="econChart" height="220"></canvas></div>
+</div>
+
+<!-- AI ADVISOR -->
+<div id="tab-advisor" class="tab-content hidden">
+<h1 class="text-2xl font-bold mb-2">&#x1F916; AIトライアルアドバイザー</h1>
+<p class="text-gray-400 text-sm mb-4">ADC臨床試験設計に関する質問にAIが回答</p>
+<div class="card" style="height:60vh;display:flex;flex-direction:column">
+<div id="chatMessages" class="flex-1 overflow-y-auto mb-4 space-y-2"></div>
+<div class="flex gap-2">
+<input type="text" id="chatInput" placeholder="例: エンハーツのPhase IIIで最適なサンプルサイズは？" class="flex-1" onkeydown="if(event.key==='Enter')sendChat()">
+<button class="btn-primary" onclick="sendChat()">送信</button>
+</div>
+<div class="flex gap-2 mt-2 flex-wrap">
+<button class="btn-secondary text-xs" onclick="chatP('エンハーツのHER2-low展開で最適な試験デザインは？')">HER2-low試験</button>
+<button class="btn-secondary text-xs" onclick="chatP('Dato-DXdのAvanzar試験が遅延した理由と改善策は？')">Avanzar遅延</button>
+<button class="btn-secondary text-xs" onclick="chatP('ADCの臨床試験でILD管理のベストプラクティスは？')">ILD管理</button>
+<button class="btn-secondary text-xs" onclick="chatP('バイオマーカー層別化で試験を効率化するには？')">BM層別化</button>
+</div>
+</div>
+</div>
+
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let currentTab='dashboard',components=null,pipeline=null,chatHistory=[],charts={};
+
+function switchTab(t){currentTab=t;document.querySelectorAll('.tab-content').forEach(e=>e.classList.add('hidden'));$('tab-'+t).classList.remove('hidden');document.querySelectorAll('.nav-tab').forEach(b=>{b.classList.toggle('tab-active',b.dataset.tab===t)});if(t==='dashboard'&&!$('dashKpi').innerHTML)loadDashboard();}
+
+async function api(url,opts={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});return r.json();}
+
+async function init(){
+    components=await api('/api/components');
+    pipeline=(await api('/api/pipeline')).pipeline;
+    ['doseTarget','bmTarget'].forEach(id=>{const s=$(id);if(s)s.innerHTML=components.targets.map(t=>`<option>${t}</option>`).join('');});
+    $('vpIndication').innerHTML=components.indications.map(i=>`<option>${i}</option>`).join('');
+    loadDashboard();
+}
+
+// === DASHBOARD ===
+async function loadDashboard(){
+    const p=pipeline;
+    $('dashKpi').innerHTML=p.map(a=>{
+        const latest=a.trial_data.phase3||a.trial_data.phase2||a.trial_data.phase1;
+        return `<div class="kpi" style="border-top:3px solid #8B5CF6"><div class="text-xs text-gray-400">${a.target}</div><div class="value" style="font-size:1.4rem">${latest.orr}%</div><div class="label">${a.name.split('(')[0].trim()}</div><div class="text-xs text-gray-500">${a.stage}</div></div>`;
+    }).join('');
+
+    // Phase success chart
+    const ps=components.phase_stats;
+    if(charts.dashPhase)charts.dashPhase.destroy();
+    charts.dashPhase=new Chart($('dashPhaseChart'),{type:'bar',data:{labels:Object.values(ps).map(p=>p.name),datasets:[{label:'成功確率(%)',data:Object.values(ps).map(p=>p.base_success_rate*100),backgroundColor:'#8B5CF680',borderColor:'#8B5CF6',borderWidth:1},{label:'コスト(億円)',data:Object.values(ps).map(p=>p.cost_億円),backgroundColor:'#22D3EE40',borderColor:'#22D3EE',borderWidth:1}]},options:{responsive:true,scales:{y:{grid:{color:'#334155'}},x:{grid:{color:'#33415540'}}},plugins:{legend:{labels:{color:'#94A3B8'}}}}});
+
+    // ORR chart
+    if(charts.dashOrr)charts.dashOrr.destroy();
+    const colors=['#EF4444','#F97316','#8B5CF6','#22D3EE','#22C55E'];
+    charts.dashOrr=new Chart($('dashOrrChart'),{type:'bar',data:{labels:p.map(a=>a.name.split('(')[0].trim()),datasets:[{label:'ORR (%)',data:p.map(a=>{const l=a.trial_data.phase3||a.trial_data.phase2||a.trial_data.phase1;return l.orr;}),backgroundColor:colors.map(c=>c+'80'),borderColor:colors,borderWidth:1}]},options:{indexAxis:'y',responsive:true,scales:{x:{max:100,grid:{color:'#334155'}},y:{grid:{color:'#33415540'}}},plugins:{legend:{display:false}}}});
+}
+
+// === VIRTUAL PATIENTS ===
+async function runPatients(){
+    $('vpKpi').innerHTML='<div class="kpi col-span-3"><div class="spinner"></div> 量子モンテカルロ生成中...</div>';
+    const d=await api('/api/generate-patients',{method:'POST',body:JSON.stringify({n_patients:parseInt($('vpN').value),indication:$('vpIndication').value,biomarker_positive_rate:parseFloat($('vpBmRate').value)})});
+    if(d.status!=='ok')return;
+    const s=d.summary;
+    $('vpKpi').innerHTML=`<div class="kpi"><div class="value">${d.total_generated}</div><div class="label">生成患者数</div></div><div class="kpi"><div class="value" style="color:#22D3EE">${s.biomarker_positive_rate}%</div><div class="label">BM陽性率</div></div><div class="kpi"><div class="value">${s.age.median}</div><div class="label">年齢中央値</div></div>`;
+
+    // Histograms
+    const drawHist=(canvasId,hist,color,label)=>{if(charts[canvasId])charts[canvasId].destroy();charts[canvasId]=new Chart($(canvasId),{type:'bar',data:{labels:hist.labels,datasets:[{label,data:hist.counts,backgroundColor:color+'60',borderColor:color,borderWidth:1}]},options:{responsive:true,scales:{y:{grid:{color:'#334155'}},x:{grid:{display:false},ticks:{font:{size:9}}}},plugins:{legend:{display:false}}}});};
+    drawHist('vpAgeChart',s.histograms.age,'#8B5CF6','年齢');
+    drawHist('vpTumorChart',s.histograms.tumor_size,'#22D3EE','腫瘍サイズ');
+    drawHist('vpBmChart',s.histograms.biomarker,'#EF4444','BMスコア');
+
+    // Patient table
+    let html='<h3 class="font-bold mb-3">患者一覧（先頭50名）</h3><div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>年齢</th><th>性</th><th>体重</th><th>腫瘍</th><th>ECOG</th><th>BM</th><th>BMスコア</th><th>前治療</th></tr></thead><tbody>';
+    d.patients.forEach(p=>{html+=`<tr><td class="font-mono text-xs">${p.id}</td><td>${p.age}</td><td>${p.sex}</td><td>${p.weight_kg}</td><td>${p.tumor_size_mm}mm</td><td>PS${p.ecog_ps}</td><td style="color:${p.biomarker_status==='positive'?'#22C55E':'#94A3B8'}">${p.biomarker_status==='positive'?'+':'-'}</td><td class="font-mono">${p.biomarker_score}</td><td>${p.prior_lines}L</td></tr>`;});
+    html+='</tbody></table></div>';
+    $('vpTable').innerHTML=html;
+}
+
+// === DOSE OPTIMIZATION ===
+async function runDose(){
+    $('doseResult').innerHTML='<div class="text-center py-8"><div class="spinner"></div><span class="ml-2 text-purple-400">PK/PD量子最適化中...</span></div>';
+    const d=await api('/api/optimize-dose',{method:'POST',body:JSON.stringify({target:$('doseTarget').value,dar:parseInt($('doseDAR').value)})});
+    if(d.status!=='ok')return;
+    const o=d.optimal;
+
+    $('doseResult').innerHTML=`<h3 class="font-bold mb-3">最適レジメン</h3>
+        <div class="text-center mb-4"><div class="text-3xl font-bold gradient-text">${o.dose_mg_kg} mg/kg</div><div class="text-sm text-gray-400">q${o.interval_weeks}w ${o.combination}</div></div>
+        <table class="text-sm"><tr><td class="text-gray-400">ORR</td><td class="font-bold" style="color:#22C55E">${o.orr}%</td></tr>
+        <tr><td class="text-gray-400">PFS</td><td>${o.pfs_months}ヶ月</td></tr>
+        <tr><td class="text-gray-400">Grade3+毒性</td><td style="color:#EF4444">${o.grade3_rate}%</td></tr>
+        <tr><td class="text-gray-400">B/Rスコア</td><td class="font-bold" style="color:#8B5CF6">${o.benefit_risk}</td></tr></table>`;
+
+    // PK curve
+    if(charts.dosePk)charts.dosePk.destroy();
+    charts.dosePk=new Chart($('dosePkChart'),{type:'line',data:{labels:d.pk_curve.map(p=>p.day),datasets:[{label:'ADC濃度 (μg/mL)',data:d.pk_curve.map(p=>p.concentration),borderColor:'#8B5CF6',backgroundColor:'#8B5CF620',fill:true,tension:0.3,pointRadius:0}]},options:{responsive:true,scales:{x:{title:{display:true,text:'日数',color:'#94A3B8'},grid:{color:'#334155'}},y:{title:{display:true,text:'濃度 (μg/mL)',color:'#94A3B8'},grid:{color:'#334155'}}},plugins:{legend:{labels:{color:'#94A3B8'}}}}});
+
+    // Top regimens table
+    let html='<h3 class="font-bold mb-3">トップ10レジメン</h3><table><thead><tr><th>#</th><th>用量</th><th>間隔</th><th>併用</th><th>ORR</th><th>PFS</th><th>Grade3+</th><th>B/R</th></tr></thead><tbody>';
+    d.top_regimens.forEach((r,i)=>{html+=`<tr style="${i===0?'background:rgba(139,92,246,0.05)':''}"><td>${i===0?'<span style="color:#8B5CF6">★</span>':''}${r.rank}</td><td class="font-mono">${r.dose_mg_kg}</td><td>q${r.interval_weeks}w</td><td class="text-xs">${r.combination}</td><td style="color:#22C55E">${r.orr}%</td><td>${r.pfs_months}m</td><td style="color:#EF4444">${r.grade3_rate}%</td><td class="font-bold" style="color:#8B5CF6">${r.benefit_risk}</td></tr>`;});
+    html+='</tbody></table>';
+    $('doseTable').innerHTML=html;
+}
+
+// === BIOMARKER ===
+async function runBiomarker(){
+    $('bmOptimal').innerHTML='<div class="text-center py-8"><div class="spinner"></div><span class="ml-2 text-purple-400">量子特徴量選択中...</span></div>';
+    const d=await api('/api/select-biomarkers',{method:'POST',body:JSON.stringify({target:$('bmTarget').value,n_markers_max:parseInt($('bmMax').value)})});
+    if(d.status!=='ok')return;
+    const o=d.optimal_combination;
+
+    $('bmOptimal').innerHTML=`<h3 class="font-bold mb-3">最適バイオマーカーセット</h3>
+        <div class="mb-3">${o.markers.map(m=>`<span style="display:inline-block;background:#8B5CF620;color:#8B5CF6;padding:4px 12px;border-radius:20px;margin:2px;font-size:13px;font-weight:600">${m}</span>`).join('')}</div>
+        <table class="text-sm">
+        <tr><td class="text-gray-400">予測スコア</td><td class="font-bold" style="color:#8B5CF6">${o.predictive_score}</td></tr>
+        <tr><td class="text-gray-400">ORR（BM+）</td><td style="color:#22C55E">${o.orr_positive}%</td></tr>
+        <tr><td class="text-gray-400">ORR（BM-）</td><td style="color:#94A3B8">${o.orr_negative}%</td></tr>
+        <tr><td class="text-gray-400">ORR改善</td><td class="font-bold">+${o.orr_improvement}%</td></tr>
+        <tr><td class="text-gray-400">PFS（enriched）</td><td>${o.pfs_enriched_months}ヶ月</td></tr>
+        <tr><td class="text-gray-400">HR</td><td class="font-mono">${o.hazard_ratio}</td></tr>
+        <tr><td class="text-gray-400">必要症例数/群</td><td class="font-mono">${o.n_per_arm}</td></tr>
+        <tr><td class="text-gray-400">検査コスト</td><td>${o.total_cost_万円}万円</td></tr>
+        </table>`;
+
+    // Importance chart
+    if(charts.bmImport)charts.bmImport.destroy();
+    charts.bmImport=new Chart($('bmImportChart'),{type:'bar',data:{labels:d.marker_importance.map(m=>m.name),datasets:[{label:'平均スコア',data:d.marker_importance.map(m=>m.avg_score_in_combos),backgroundColor:'#8B5CF660',borderColor:'#8B5CF6',borderWidth:1}]},options:{indexAxis:'y',responsive:true,scales:{x:{grid:{color:'#334155'}},y:{grid:{display:false},ticks:{font:{size:10}}}},plugins:{legend:{display:false}}}});
+
+    // Top combos table
+    let html='<h3 class="font-bold mb-3">トップ10組み合わせ</h3><table><thead><tr><th>#</th><th>マーカー</th><th>予測力</th><th>ORR+</th><th>HR</th><th>N/群</th><th>コスト</th><th>総合</th></tr></thead><tbody>';
+    d.top_combinations.slice(0,10).forEach((c,i)=>{html+=`<tr><td>${i+1}</td><td class="text-xs">${c.markers.join(' + ')}</td><td>${c.predictive_score}</td><td style="color:#22C55E">${c.orr_positive}%</td><td class="font-mono">${c.hazard_ratio}</td><td>${c.n_per_arm}</td><td>${c.total_cost_万円}万</td><td class="font-bold" style="color:#8B5CF6">${c.total_score}</td></tr>`;});
+    html+='</tbody></table>';
+    $('bmTable').innerHTML=html;
+}
+
+// === TRIAL DESIGN ===
+async function runDesign(){
+    $('tdResult').innerHTML='<div class="text-center py-8"><div class="spinner"></div><span class="ml-2 text-purple-400">試験デザイン量子最適化中...</span></div>';
+    const d=await api('/api/optimize-design',{method:'POST',body:JSON.stringify({expected_orr:parseFloat($('tdExpORR').value),control_orr:parseFloat($('tdCtrlORR').value),expected_pfs:parseFloat($('tdExpPFS').value)})});
+    if(d.status!=='ok')return;
+    const o=d.optimal_design;
+
+    $('tdResult').innerHTML=`<h3 class="font-bold mb-3">最適試験デザイン</h3>
+        <table class="text-sm">
+        <tr><td class="text-gray-400">エンドポイント</td><td class="font-bold">${o.endpoint_name}</td></tr>
+        <tr><td class="text-gray-400">群数</td><td>${o.n_arms}群（${o.randomization}）</td></tr>
+        <tr><td class="text-gray-400">治療群N</td><td class="font-mono">${o.n_treatment}</td></tr>
+        <tr><td class="text-gray-400">対照群N</td><td class="font-mono">${o.n_control}</td></tr>
+        <tr><td class="text-gray-400">合計N</td><td class="font-mono font-bold" style="color:#8B5CF6">${o.total_n}</td></tr>
+        <tr><td class="text-gray-400">中間解析</td><td>${o.n_interim}回</td></tr>
+        <tr><td class="text-gray-400">検出力</td><td style="color:${o.actual_power>=0.8?'#22C55E':'#EF4444'}">${(o.actual_power*100).toFixed(1)}%</td></tr>
+        <tr><td class="text-gray-400">成功確率</td><td>${(o.success_probability*100).toFixed(1)}%</td></tr>
+        <tr><td class="text-gray-400">コスト</td><td>${o.total_cost_億円}億円</td></tr>
+        <tr><td class="text-gray-400">期間</td><td>${o.total_months}ヶ月</td></tr>
+        <tr><td class="text-gray-400">解析手法</td><td class="text-xs">${o.endpoint_analysis}</td></tr>
+        </table>`;
+
+    // Power curve
+    if(charts.tdPower)charts.tdPower.destroy();
+    charts.tdPower=new Chart($('tdPowerChart'),{type:'line',data:{labels:d.power_curve.map(p=>p.n_per_arm),datasets:[{label:'検出力',data:d.power_curve.map(p=>p.power),borderColor:'#8B5CF6',backgroundColor:'#8B5CF620',fill:true,tension:0.3},{label:'80%ライン',data:d.power_curve.map(()=>0.8),borderColor:'#EF4444',borderDash:[5,5],pointRadius:0}]},options:{responsive:true,scales:{x:{title:{display:true,text:'1群あたりN',color:'#94A3B8'},grid:{color:'#334155'}},y:{title:{display:true,text:'検出力',color:'#94A3B8'},max:1,grid:{color:'#334155'}}},plugins:{legend:{labels:{color:'#94A3B8'}}}}});
+
+    // Top designs table
+    let html='<h3 class="font-bold mb-3">トップ10デザイン</h3><table><thead><tr><th>#</th><th>EP</th><th>群</th><th>N</th><th>IA</th><th>検出力</th><th>コスト</th><th>期間</th><th>スコア</th></tr></thead><tbody>';
+    d.top_designs.forEach((t,i)=>{html+=`<tr><td>${i+1}</td><td class="text-xs">${t.endpoint_name}</td><td>${t.n_arms}(${t.randomization})</td><td class="font-mono">${t.total_n}</td><td>${t.n_interim}</td><td style="color:${t.actual_power>=0.8?'#22C55E':'#EF4444'}">${(t.actual_power*100).toFixed(1)}%</td><td>${t.total_cost_億円}億</td><td>${t.total_months}m</td><td class="font-bold" style="color:#8B5CF6">${t.score}</td></tr>`;});
+    html+='</tbody></table>';
+    $('tdTable').innerHTML=html;
+}
+
+// === ECONOMICS ===
+async function runEconomics(){
+    $('econKpi').innerHTML='<div class="kpi col-span-4"><div class="spinner"></div></div>';
+    const d=await api('/api/simulate-economics',{method:'POST',body:JSON.stringify({dar:parseInt($('econDAR').value),safety_score:parseInt($('econSafety').value),potency_score:parseInt($('econPotency').value)})});
+    if(d.status!=='ok')return;
+
+    $('econKpi').innerHTML=`
+        <div class="kpi"><div class="value">${d.total_cost_億円}億</div><div class="label">総開発コスト</div></div>
+        <div class="kpi"><div class="value" style="color:${d.overall_success_prob>=25?'#22C55E':'#EF4444'}">${d.overall_success_prob}%</div><div class="label">累積成功確率</div></div>
+        <div class="kpi"><div class="value" style="color:#22D3EE">${d.npv_億円}億</div><div class="label">NPV</div></div>
+        <div class="kpi"><div class="value" style="color:${d.roi_percent>=100?'#22C55E':'#EF4444'}">${d.roi_percent}%</div><div class="label">ROI</div></div>`;
+
+    // Phase bar
+    const phaseColors=['#3B82F6','#8B5CF6','#EC4899','#22C55E'];
+    $('econPhaseBar').innerHTML='<div class="phase-bar">'+d.phases.map((p,i)=>`<div class="phase-seg" style="flex:${p.duration_months};background:${phaseColors[i]}" title="${p.phase}: ${p.duration_months}ヶ月 / ${p.cost_億円}億円 / 成功${p.adjusted_success_rate}%">${p.phase}</div>`).join('')+'</div>';
+
+    // Chart
+    if(charts.econChart)charts.econChart.destroy();
+    charts.econChart=new Chart($('econChart'),{type:'bar',data:{labels:d.phases.map(p=>p.phase),datasets:[{label:'コスト(億円)',data:d.phases.map(p=>p.cost_億円),backgroundColor:'#EF444460',borderColor:'#EF4444',borderWidth:1,yAxisID:'y'},{label:'成功確率(%)',data:d.phases.map(p=>p.adjusted_success_rate),backgroundColor:'#22C55E60',borderColor:'#22C55E',borderWidth:1,yAxisID:'y1'},{label:'累積確率(%)',data:d.phases.map(p=>p.cumulative_success_prob),type:'line',borderColor:'#8B5CF6',pointBackgroundColor:'#8B5CF6',yAxisID:'y1'}]},options:{responsive:true,scales:{y:{position:'left',title:{display:true,text:'コスト(億円)',color:'#94A3B8'},grid:{color:'#334155'}},y1:{position:'right',max:100,title:{display:true,text:'確率(%)',color:'#94A3B8'},grid:{display:false}}},plugins:{legend:{labels:{color:'#94A3B8'}}}}});
+}
+
+// === AI ADVISOR ===
+function chatP(msg){$('chatInput').value=msg;sendChat();}
+async function sendChat(){
+    const msg=$('chatInput').value.trim();if(!msg)return;$('chatInput').value='';
+    chatHistory.push({role:'user',content:msg});
+    $('chatMessages').innerHTML+=`<div class="chat-msg chat-user fade-in">${esc(msg)}</div><div class="chat-msg chat-ai" id="chatLoad"><div class="spinner"></div></div>`;
+    $('chatMessages').scrollTop=$('chatMessages').scrollHeight;
+    const d=await api('/api/ai-advisor',{method:'POST',body:JSON.stringify({message:msg,history:chatHistory.slice(-6)})});
+    $('chatLoad')?.remove();
+    const reply=d.response||'エラー';
+    chatHistory.push({role:'assistant',content:reply});
+    $('chatMessages').innerHTML+=`<div class="chat-msg chat-ai fade-in">${esc(reply).replace(/\n/g,'<br>')}</div>`;
+    $('chatMessages').scrollTop=$('chatMessages').scrollHeight;
+}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+init();
+</script></body></html>
